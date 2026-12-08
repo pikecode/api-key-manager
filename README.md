@@ -135,7 +135,7 @@ Antigravity CLI (`agy`) 支持三种认证模式，均通过会话级 `--setting
 
 > 说明：Google 账号登录模式的 OAuth 凭据由 `agy` 保存在操作系统原生钥匙串（Keychain / Secret Service / Credential Manager），退出或换号需在 `agy` 中执行 `/logout`。如配置了默认模型，启动时会自动附带 `--model <model>`。
 >
-> 启动参数支持 `--continue`（继续上次对话）、`--resume`（列出并交互选择历史对话，底层调用 `agy conversations list` 并以 `--conversation <ID>` 恢复，支持每批 20 条分页与确认页；与 `--continue` 互斥）以及 `--dangerously-skip-permissions`（最高权限，外部导入禁止）。取消历史选择不会修改当前供应商或使用统计。
+> 启动参数支持 `--continue`（继续上次对话）、`--resume`（列出并交互选择历史对话：自动读取 `~/.gemini/antigravity-cli/conversation_summaries.db` 中的工作区路径，优先展示当前文件夹的历史并显示文件夹名称，支持“查看其他项目历史”、每批 20 条分页及带完整路径的确认页，最终以 `--conversation <ID>` 恢复；与 `--continue` 互斥）以及 `--dangerously-skip-permissions`（最高权限，外部导入禁止）。取消历史选择不会修改当前供应商或使用统计。
 
 ### 切换供应商
 

@@ -6,6 +6,16 @@
 
 暂无。
 
+## 2.4.3
+
+### 改进
+
+- 完善 Antigravity CLI (`agy`) 历史对话选择列表：只读解析 `~/.gemini/antigravity-cli/conversation_summaries.db` 中的 `workspace_uris`（优先使用 Node 内置 `node:sqlite`，旧版 Node 回退 `sqlite3` CLI，不可用时平滑降级），在列表行显示文件夹名称、确认页展示完整目录路径，并优先按当前工作目录分组展示（支持“查看其他项目历史”与“返回当前文件夹”切换）。
+
+### 验证
+
+- 本次验证：ESLint（`--max-warnings=0`）、66 个测试套件 / 699 项测试及核心覆盖率门槛通过；版本升级为 `2.4.3`。
+
 ## 2.4.2
 
 ### 调整
