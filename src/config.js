@@ -7,12 +7,13 @@ const { validateAndNormalizeConfigData } = require('./utils/import-validator');
 const { validator } = require('./utils/validator');
 const { acquireFileLock } = require('./utils/file-lock');
 const { withCodexSessionRemoval } = require('./utils/codex-files');
+const { filterProvidersByIde, resolveCanonicalIdeName } = require('./utils/ide-registry');
 
 /**
  * @typedef {Object} ProviderConfig
  * @property {string} name - 供应商名称
  * @property {string} displayName - 显示名称
- * @property {string} ideName - IDE 名称 ('claude' 或 'codex')
+ * @property {string} ideName - IDE 名称 ('claude'、'codex' 或 'antigravity')
  * @property {string} authMode - 认证模式
  * @property {string} authToken - 认证令牌
  * @property {string|null} baseUrl - API 基础 URL
@@ -341,8 +342,9 @@ class ConfigManager {
     const existing = this.config.providers[name];
     const now = new Date().toISOString();
 
-    const ideName = providerConfig.ideName || existing?.ideName || 'claude';
+    const ideName = resolveCanonicalIdeName(providerConfig.ideName) || existing?.ideName || 'claude';
     const isCodex = ideName === 'codex';
+    const isAntigravity = ideName === 'antigravity';
 
     const baseUrl = this._normalizeOptionalString(
       providerConfig.baseUrl !== undefined ? providerConfig.baseUrl : existing?.baseUrl
@@ -377,8 +379,25 @@ class ConfigManager {
       current: Boolean(existing?.current || this.config.currentProvider === name)
     };
 
-    // Claude Code 特定字段
-    if (!isCodex) {
+    // 按 IDE 类型设置专属字段
+    if (isCodex) {
+      // Codex 支持 authMode（api_key 或 chatgpt_login）
+      const authMode = providerConfig.authMode || existing?.authMode || null;
+      newProvider.authMode = authMode;
+      newProvider.models = null;
+    } else if (isAntigravity) {
+      const authMode = providerConfig.authMode || existing?.authMode || 'api_key';
+      const primaryModel =
+        providerConfig.primaryModel !== undefined
+          ? this._normalizeOptionalString(providerConfig.primaryModel)
+          : (existing?.models?.primary ?? null);
+      newProvider.authMode = authMode;
+      if (authMode !== 'api_key') {
+        newProvider.baseUrl = null;
+        newProvider.authToken = null;
+      }
+      newProvider.models = primaryModel ? { primary: primaryModel, smallFast: null } : null;
+    } else {
       const authMode = providerConfig.authMode || existing?.authMode || 'api_key';
       const primaryModel =
         providerConfig.primaryModel !== undefined
@@ -397,11 +416,6 @@ class ConfigManager {
         primary: primaryModel,
         smallFast: smallFastModel
       };
-    } else {
-      // Codex 支持 authMode（api_key 或 chatgpt_login）
-      const authMode = providerConfig.authMode || existing?.authMode || null;
-      newProvider.authMode = authMode;
-      newProvider.models = null;
     }
 
     // 如果是第一个供应商或设置为默认，则设为当前供应商
@@ -656,7 +670,7 @@ class ConfigManager {
    * 获取智能推荐的供应商列表
    * @param {Object} options - 选项
    * @param {number} options.limit - 返回数量限制
-   * @param {string|null} options.filter - 过滤器 ('codex', 'claude', 或 null)
+   * @param {string|null} options.filter - 过滤器 ('codex', 'claude', 'antigravity', 或 null)
    * @returns {Array} 推荐的供应商列表
    */
   getRecommendedProviders(options = {}) {
@@ -665,14 +679,7 @@ class ConfigManager {
     }
 
     const { limit = 5, filter = null } = options;
-    let providers = this.listProviders();
-
-    // 应用过滤器
-    if (filter === 'codex') {
-      providers = providers.filter(p => p.ideName === 'codex');
-    } else if (filter === 'claude') {
-      providers = providers.filter(p => p.ideName !== 'codex');
-    }
+    const providers = filterProvidersByIde(this.listProviders(), filter);
 
     // 计算推荐分数
     const scoredProviders = providers.map(provider => {

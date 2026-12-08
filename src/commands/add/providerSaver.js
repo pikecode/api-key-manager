@@ -5,7 +5,13 @@
  */
 
 const { Logger } = require('../../utils/logger');
-const { promptCodexLaunchArgs, promptLaunchArgs, promptModelConfig } = require('./prompts');
+const {
+  promptCodexLaunchArgs,
+  promptLaunchArgs,
+  promptModelConfig,
+  promptAntigravityLaunchArgs,
+  promptAntigravityModelConfig
+} = require('./prompts');
 const { printProviderSummary } = require('./summaryPrinter');
 const { registry } = require('../../CommandRegistry');
 
@@ -31,24 +37,29 @@ async function saveProvider(adder, answers) {
     let launchArgs = [];
     if (answers.ideName === 'codex') {
       launchArgs = answers.configureCodexLaunchArgs ? await promptCodexLaunchArgs(adder) : [];
+    } else if (answers.ideName === 'antigravity') {
+      launchArgs = answers.configureAntigravityLaunchArgs ? await promptAntigravityLaunchArgs(adder) : [];
     } else {
       launchArgs = answers.configureLaunchArgs ? await promptLaunchArgs(adder) : [];
     }
 
-    // 处理模型配置（仅非 Codex）
+    // 处理模型配置
     let modelConfig = { primaryModel: null, smallFastModel: null };
-    if (answers.configureModels) {
+    if (answers.ideName === 'antigravity' && answers.configureAntigravityModel) {
+      modelConfig = await promptAntigravityModelConfig(adder);
+    } else if (answers.configureModels) {
       modelConfig = await promptModelConfig(adder);
     }
 
+    const ideName = answers.ideName || 'claude';
     // 保存到配置管理器（保持不可变写法在 configManager 中实现）
     await adder.configManager.addProvider(answers.name, {
       displayName: answers.displayName || answers.name,
-      ideName: answers.ideName || 'claude',
+      ideName,
       baseUrl: answers.baseUrl,
       authToken: answers.authToken,
       authMode: answers.authMode,
-      compatibility: answers.ideName === 'codex' ? undefined : { thinkingMode: answers.thinkingMode || 'default' },
+      compatibility: ideName === 'claude' ? { thinkingMode: answers.thinkingMode || 'default' } : undefined,
       codexFiles: answers.codexFiles || null,
       launchArgs,
       primaryModel: modelConfig.primaryModel,

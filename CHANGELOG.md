@@ -6,7 +6,52 @@
 
 暂无。
 
-## 2.3.0（待发布）
+## 2.4.2
+
+### 调整
+
+- 精简 Antigravity CLI (`agy`) 启动参数菜单，仅保留最常用的 3 项：`--continue`（继续上次对话）、`--resume`（从历史对话选择，与 `--continue` 互斥）和 `--dangerously-skip-permissions`（最高权限），移除冗余的 `--mode=*`、`--sandbox` 与 `--remote-control` 选项。
+- 兼容性说明：如在 `2.4.0` / `2.4.1` 中曾为 Antigravity 供应商保存过已移除的启动参数，切换时重新选择启动参数或使用 `--no-args` 即可覆盖。
+
+### 验证
+
+- 本次验证：ESLint（`--max-warnings=0`）、66 个测试套件 / 695 项测试及核心覆盖率门槛通过；版本升级为 `2.4.2`。
+
+## 2.4.1
+
+### 修复
+
+- 配置与导入校验在 Schema 校验前自动归一化常见 `ideName` 别名与大小写（`agy` / `antigravity-cli` / `gemini` / `google` → `antigravity`，`claude-code` → `claude`，`codex-cli` → `codex`，空值或 `null` 兼容回退为 `claude`），避免手动编辑或跨工具写入的配置触发 Schema 报错。
+- 增强 `enum` 类 Schema 校验失败提示，明确输出允许值列表（如 `允许值: claude, codex, antigravity`），便于快速定位配置问题。
+- `ConfigManager.addProvider` 写入前同样规范化 `ideName`，确保磁盘配置始终保持标准值。
+
+### 验证
+
+- 本次验证：完整运行 ESLint、Jest 全量测试、核心覆盖率门槛与版本一致性检查；版本升级为 `2.4.1`。
+
+## 2.4.0
+
+### 功能
+
+- 新增 **Antigravity CLI (`agy`)** 支持（`ideName: "antigravity"`），支持三种官方认证模式：
+  - `api_key`：通过子进程环境变量 `GEMINI_API_KEY`（及可选 `GOOGLE_GEMINI_BASE_URL`）配合会话级 `--settings '{"modelProvider":"gemini"}'` 启动，不修改 `~/.gemini/antigravity-cli/settings.json`。
+  - `google_login`：清理子进程 API Key / ADC 环境变量并传入 `--settings '{"modelProvider":""}'`，使用 `agy` 系统钥匙串中的 Google OAuth 凭据。
+  - `adc`：注入 `AGY_ADC_AUTH=true` 与 `--settings '{"modelProvider":""}'`，支持 Google Cloud Application Default Credentials 无头认证。
+- 支持配置 Antigravity 默认模型（启动时透传 `--model`）以及常用启动参数：`--continue`、`--resume`（交互式历史对话选择，与 `--continue` 互斥）、`--mode=auto` / `--mode=accept-edits` / `--mode=plan`（三者互斥）、`--sandbox`、`--dangerously-skip-permissions`、`--remote-control`；外部配置导入继续禁止静默启用 `--dangerously-skip-permissions`。
+- 新增 Antigravity 历史对话交互选择器（`src/utils/antigravity-history.js`）：选择 `--resume` 时调用 `agy conversations list --limit 0 --sort age` 列出历史对话（按修改时间倒序、每批 20 条分页加载、支持新建会话与确认页），确认后以 `agy --conversation <ID>` 恢复；取消选择不记录当前供应商或使用统计；无可用历史时自动禁用选项或回退新建会话。
+- `add`、`switch`、`list`、`validate`、`stats`、`health`、`batch`、`benchmark` 命令统一支持 `--agy`（及兼容别名 `--antigravity`）过滤，并新增统一的 IDE 元数据模块修复此前 `--claude` 过滤用 `!== 'codex'` 误匹配第三方 IDE 的问题。
+- `ProviderStatusChecker` 新增 Antigravity 在线检测（`api_key` 模式通过 `x-goog-api-key` 请求 Gemini `/models` 接口；`google_login` 和 `adc` 模式返回本地认证说明，不发起外部请求）。
+- `edit`、`clone`、`current` 及供应商选择/详情界面完整支持 Antigravity 供应商与 `[Agy]` 标签展示。
+
+### 兼容性说明
+
+- 旧版本 AKM 的配置 Schema 不识别 `ideName: "antigravity"` 以及 `google_login` / `adc` 认证模式；降级前需先移除 Antigravity 供应商条目或恢复备份。
+
+### 验证
+
+- 本次验证：66 个测试套件、693 项测试、ESLint（`--max-warnings=0`）及全部模块覆盖率门槛通过；版本元数据同步为 `2.4.0`。
+
+## 2.3.0
 
 ### 功能
 

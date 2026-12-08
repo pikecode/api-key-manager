@@ -19,6 +19,12 @@ const { ensureClaudeSettingsCompatibility } = require('./switch/claude-settings-
 const { launchProviderProcess, markProviderAsCurrent, getLatestProvider } = require('./switch/provider-launcher');
 const { ProviderManager } = require('./switch/provider-manager');
 const { listPageSize } = require('../utils/terminal-format');
+const {
+  normalizeIdeName,
+  filterProvidersByIde,
+  getIdeDisplayName,
+  getIdeTitleSuffix
+} = require('../utils/ide-registry');
 
 /**
  * 环境切换器类
@@ -89,15 +95,19 @@ class EnvSwitcher extends BaseCommand {
     try {
       this.clearScreen();
       const provider = await this.validateProvider(providerName);
-      const isCodex = provider.ideName === 'codex';
+      const ideName = normalizeIdeName(provider.ideName);
+      const isCodex = ideName === 'codex';
 
-      // 只对 Codex 检查会话历史，Claude Code 让用户自由选择
+      // Codex 和 Antigravity 动态检测历史对话可用性，Claude Code 让用户自由选择
       let availableArgs;
       if (isCodex) {
         const { getCodexLaunchArgsWithHistory } = require('../utils/launch-args');
         availableArgs = await getCodexLaunchArgsWithHistory(true);
+      } else if (ideName === 'antigravity') {
+        const { getAntigravityLaunchArgsWithHistory } = require('../utils/launch-args');
+        availableArgs = await getAntigravityLaunchArgsWithHistory(true);
       } else {
-        availableArgs = LaunchArgsHelper.getAvailableLaunchArgs(isCodex);
+        availableArgs = LaunchArgsHelper.getAvailableLaunchArgs(ideName);
       }
 
       const defaultLaunchArgs = Array.isArray(provider.lastUsedArgs) && provider.lastUsedArgs.length > 0
@@ -105,7 +115,7 @@ class EnvSwitcher extends BaseCommand {
         : (Array.isArray(provider.launchArgs) ? provider.launchArgs : []);
 
       const mergedArgs = LaunchArgsHelper.mergeArgsWithDefaults(availableArgs, defaultLaunchArgs);
-      const ideDisplayName = LaunchArgsHelper.getIDEDisplayName(isCodex);
+      const ideDisplayName = LaunchArgsHelper.getIDEDisplayName(ideName);
 
       this._renderPage({
         title: '启动配置',
@@ -158,10 +168,11 @@ class EnvSwitcher extends BaseCommand {
 
   async launchProvider(provider, selectedLaunchArgs) {
     try {
-      const isCodex = provider.ideName === 'codex';
+      const ideName = normalizeIdeName(provider.ideName);
+      const isCodex = ideName === 'codex';
 
-      // Claude Code 才需要检测设置冲突
-      if (!isCodex) {
+      // 仅 Claude Code 需要检测设置冲突
+      if (ideName === 'claude') {
         const shouldContinue = await ensureClaudeSettingsCompatibility(this, provider);
         if (!shouldContinue) {
           return;
@@ -171,7 +182,7 @@ class EnvSwitcher extends BaseCommand {
       this.clearScreen();
       console.log(UIHelper.createTitle('正在启动', UIHelper.icons.loading));
       console.log();
-      const ideDisplayName = isCodex ? 'Codex CLI' : 'Claude Code';
+      const ideDisplayName = getIdeDisplayName(ideName);
       console.log(UIHelper.createCard('目标供应商', UIHelper.formatProvider(provider), UIHelper.icons.launch));
 
       if (selectedLaunchArgs.length > 0) {
@@ -207,14 +218,14 @@ class EnvSwitcher extends BaseCommand {
           error.code = isCodex ? 'SESSION_LOCKED' : 'NO_CONVERSATION_FOUND';
         }
 
-        // Claude Code: 如果是"没有可恢复的会话"错误，自动移除 --continue 参数并重试
+        // Claude Code / Antigravity: 如果是"没有可恢复的会话"错误，自动移除 --continue / --resume 参数并重试
         if (!isCodex &&
             error.code === 'NO_CONVERSATION_FOUND' &&
-            selectedLaunchArgs.includes('--continue')) {
-          Logger.info('会话不可用，自动移除 --continue 参数重新启动...');
+            (selectedLaunchArgs.includes('--continue') || selectedLaunchArgs.includes('--resume'))) {
+          Logger.info('会话不可用，自动移除历史恢复参数重新启动...');
           console.log();
 
-          const retryArgs = selectedLaunchArgs.filter(arg => arg !== '--continue');
+          const retryArgs = selectedLaunchArgs.filter(arg => arg !== '--continue' && arg !== '--resume');
           const retryLoadingInterval = UIHelper.createLoadingAnimation('正在重新启动（无历史恢复）...');
 
           try {
@@ -321,11 +332,7 @@ class EnvSwitcher extends BaseCommand {
       let providers = await this.configManager.ensureLoaded().then(() => this.configManager.listProviders());
 
       // 应用过滤器
-      if (this.filter === 'codex') {
-        providers = providers.filter(p => p.ideName === 'codex');
-      } else if (this.filter === 'claude') {
-        providers = providers.filter(p => p.ideName !== 'codex');
-      }
+      providers = filterProvidersByIde(providers, this.filter);
 
       // 保存过滤后的供应商列表用于状态更新
       this.filteredProviders = providers;
@@ -336,7 +343,7 @@ class EnvSwitcher extends BaseCommand {
 
       if (providers.length === 0) {
         if (this.filter) {
-          const filterName = this.filter === 'codex' ? 'Codex CLI' : 'Claude Code';
+          const filterName = getIdeDisplayName(this.filter);
           Logger.warning(`暂无 ${filterName} 供应商配置`);
         } else {
           Logger.warning('暂无配置的供应商');
@@ -370,7 +377,7 @@ class EnvSwitcher extends BaseCommand {
       const defaultChoice = currentProvider ? currentProvider.name : providers[0]?.name;
 
       // 构建提示信息
-      const filterSuffix = this.filter === 'codex' ? ' (Codex CLI)' : (this.filter === 'claude' ? ' (Claude Code)' : '');
+      const filterSuffix = getIdeTitleSuffix(this.filter);
       const promptMessage = `请选择要切换的供应商${filterSuffix} (总计 ${providers.length} 个):`;
 
       const answer = await this.promptWithESC([
@@ -982,7 +989,7 @@ class EnvSwitcher extends BaseCommand {
   _buildStatusPromptMessage(providerCount, hasError = false) {
     const errorSuffix = hasError ? '，状态检测失败，使用默认配置' : '';
     if (this.currentPromptContext === 'selection') {
-      const filterSuffix = this.filter === 'codex' ? ' (Codex CLI)' : (this.filter === 'claude' ? ' (Claude Code)' : '');
+      const filterSuffix = getIdeTitleSuffix(this.filter);
       return `请选择要切换的供应商${filterSuffix} (总计 ${providerCount} 个${errorSuffix}):`;
     }
     if (this.currentPromptContext === 'manage') {

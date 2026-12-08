@@ -7,7 +7,7 @@ class ProviderDetailsHelper {
     } = options;
 
     const baseUrlDisplay = provider.baseUrl
-      || (provider.authMode === 'auth_token'
+      || (provider.authMode === 'auth_token' || provider.ideName === 'antigravity'
         ? baseUrl.OFFICIAL_DEFAULT
         : '⚠️ 未设置');
 

@@ -9,6 +9,11 @@ const { configManager } = require('../config');
 const { Logger } = require('../utils/logger');
 const { HealthChecker } = require('../utils/health-checker');
 const { mapWithConcurrency } = require('../utils/concurrency');
+const {
+  filterProvidersByIde,
+  getIdeDisplayName,
+  getIdeTitleSuffix
+} = require('../utils/ide-registry');
 const { UIHelper } = require('../utils/ui-helper');
 
 /**
@@ -112,15 +117,11 @@ async function showAllHealth(options = {}) {
     let providers = configManager.listProviders();
 
     // 应用过滤器
-    if (options.filter === 'codex') {
-      providers = providers.filter(p => p.ideName === 'codex');
-    } else if (options.filter === 'claude') {
-      providers = providers.filter(p => p.ideName !== 'codex');
-    }
+    providers = filterProvidersByIde(providers, options.filter);
 
     if (providers.length === 0) {
       if (options.filter) {
-        const filterName = options.filter === 'codex' ? 'Codex CLI' : 'Claude Code';
+        const filterName = getIdeDisplayName(options.filter);
         Logger.warning(`暂无 ${filterName} 供应商配置`);
       } else {
         Logger.warning('暂无配置的供应商');
@@ -129,12 +130,7 @@ async function showAllHealth(options = {}) {
       return;
     }
 
-    const titleSuffix =
-      options.filter === 'codex'
-        ? ' (Codex CLI)'
-        : options.filter === 'claude'
-          ? ' (Claude Code)'
-          : '';
+    const titleSuffix = getIdeTitleSuffix(options.filter);
     if (!options.json) {
       console.log(chalk.blue(`\n🏥 健康检查${titleSuffix}`));
       console.log(chalk.gray('═'.repeat(60)));

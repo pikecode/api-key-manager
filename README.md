@@ -1,13 +1,13 @@
 # API Key Manager (akm)
 
-一个 CLI 工具，用于管理和快速切换 **Claude Code** 和 **Codex CLI** 的 API 配置。
+一个 CLI 工具，用于管理和快速切换 **Claude Code**、**Codex CLI** 和 **Antigravity CLI (`agy`)** 的 API 配置。
 
 [![npm version](https://img.shields.io/npm/v/@pikecode/api-key-manager.svg)](https://www.npmjs.com/package/@pikecode/api-key-manager)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ## 功能特性
 
-- 🎯 **双 IDE 支持** — 同时管理 Claude Code 和 Codex CLI 配置
+- 🎯 **多 IDE 支持** — 同时管理 Claude Code、Codex CLI 和 Antigravity CLI (`agy`) 配置
 - 🔄 **快速切换** — 一键切换不同的 API 供应商
 - ⚡ **快速启动** — `-q` 跳过参数选择，秒级启动
 - 🧠 **智能记忆** — 自动记住上次使用的启动参数
@@ -94,13 +94,16 @@ akm add --claude
 
 # 直接添加 Codex CLI 供应商
 akm add --codex
+
+# 直接添加 Antigravity CLI (agy) 供应商（也支持 --antigravity）
+akm add --agy
 ```
 
 添加流程分两步：
 
 **步骤 1 — 填写供应商信息：**
 
-- 选择 IDE 类型（Claude Code / Codex CLI）
+- 选择 IDE 类型（Claude Code / Codex CLI / Antigravity CLI）
 - 输入供应商名称
 - 选择认证模式（Claude Code 有两种）
 - 输入 API 基础 URL 和 Token
@@ -122,6 +125,18 @@ Claude Code 支持两种认证模式：
 Codex CLI 使用 `OPENAI_API_KEY` + `OPENAI_BASE_URL`。
 如果选择官方网页登录模式，AKM 会按供应商名称缓存 Codex 的官方 Session；同一个官方供应商会复用本地 Session，Session 失效时由 Codex CLI 重新触发浏览器授权。需要多个 OpenAI 官方账号时，为每个账号添加一个不同名称的 Codex 官方网页登录供应商即可。
 
+Antigravity CLI (`agy`) 支持三种认证模式，均通过会话级 `--settings` 覆盖 `modelProvider`，不修改 `~/.gemini/antigravity-cli/settings.json`，支持多窗口互不干扰：
+
+| 模式           | 环境变量 / 启动参数                                                       | 适用场景                         |
+| -------------- | ------------------------------------------------------------------------- | -------------------------------- |
+| Gemini API Key | `GEMINI_API_KEY` + 可选 `GOOGLE_GEMINI_BASE_URL` + `modelProvider="gemini"` | Google AI Studio 或 Gemini 兼容代理 |
+| Google 账号登录 | 清理 API Key 环境变量 + `modelProvider=""`                                 | 个人 / 企业 Google OAuth 登录    |
+| Google Cloud ADC | `AGY_ADC_AUTH=true` + `modelProvider=""`                                 | 无头环境 / `gcloud` ADC 企业认证 |
+
+> 说明：Google 账号登录模式的 OAuth 凭据由 `agy` 保存在操作系统原生钥匙串（Keychain / Secret Service / Credential Manager），退出或换号需在 `agy` 中执行 `/logout`。如配置了默认模型，启动时会自动附带 `--model <model>`。
+>
+> 启动参数支持 `--continue`（继续上次对话）、`--resume`（列出并交互选择历史对话，底层调用 `agy conversations list` 并以 `--conversation <ID>` 恢复，支持每批 20 条分页与确认页；与 `--continue` 互斥）以及 `--dangerously-skip-permissions`（最高权限，外部导入禁止）。取消历史选择不会修改当前供应商或使用统计。
+
 ### 切换供应商
 
 ```bash
@@ -136,6 +151,9 @@ akm switch --claude
 
 # 仅显示 Codex CLI 供应商
 akm switch --codex
+
+# 仅显示 Antigravity CLI (agy) 供应商
+akm switch --agy
 ```
 
 ### 快速启动
@@ -165,6 +183,7 @@ akm list --status
 # 按 IDE 类型过滤
 akm list --claude
 akm list --codex
+akm list --agy
 akm list --json
 
 # 查看当前激活的配置（list/current 默认完整显示 Token）
@@ -306,6 +325,7 @@ akm validate
 # 按 IDE 类型过滤
 akm validate --claude
 akm validate --codex
+akm validate --agy
 ```
 
 验证内容：Token 有效性、API 响应时间、配置完整性。
@@ -485,16 +505,18 @@ akm personal -q
 │  ├── 版本迁移                                        │
 │  └── 文件权限管理 (0600)                              │
 ├──────────────────────────────────────────────────────┤
-│  IDE 启动器                                          │
-│  ├── env-launcher.js    Claude Code（环境变量注入）    │
-│  └── codex-launcher.js  Codex CLI（配置文件+环境变量） │
-└──────────────────────────────────────────────────────┘
+│  IDE 启动器                                              │
+│  ├── env-launcher.js         Claude Code（环境变量注入）  │
+│  ├── codex-launcher.js       Codex CLI（目录隔离+环境变量）│
+│  └── antigravity-launcher.js Antigravity CLI（会话级配置）│
+└──────────────────────────────────────────────────────────┘
 ```
 
 **切换原理：**
 
 - **Claude Code** — 通过环境变量注入启动子进程，不修改配置文件，切换只在当前会话生效
 - **Codex CLI** — 按供应商设置独立 `CODEX_HOME`，认证和运行状态隔离，会话文件共享，支持多窗口并行
+- **Antigravity CLI (`agy`)** — 通过子进程环境变量与会话级 `--settings`（`modelProvider`）启动 `agy`，不改动 `~/.gemini/antigravity-cli/settings.json`
 
 **环境变量映射：**
 
@@ -506,6 +528,12 @@ Claude Code:
 
 Codex CLI:
   → OPENAI_API_KEY + OPENAI_BASE_URL
+
+Antigravity CLI (agy):
+  api_key      → GEMINI_API_KEY + (可选) GOOGLE_GEMINI_BASE_URL + --settings '{"modelProvider":"gemini"}'
+  google_login → --settings '{"modelProvider":""}'
+  adc          → AGY_ADC_AUTH=true + --settings '{"modelProvider":""}'
+  (可选)       → --model <primary>
 ```
 
 ---

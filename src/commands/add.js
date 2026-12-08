@@ -90,6 +90,25 @@ class ProviderAdder extends BaseCommand {
         }
       }
 
+      if (answers.ideName === 'antigravity') {
+        if (!answers.authMode) {
+          answers.authMode = 'api_key';
+        }
+        if ((answers.authMode === 'google_login' || answers.authMode === 'adc') && answers.confirmAntigravityLogin === false) {
+          Logger.info('已取消添加 Antigravity 配置');
+          return;
+        }
+        if (answers.authMode === 'google_login' && !answers.name) {
+          answers.name = 'agy-google';
+        } else if (answers.authMode === 'adc' && !answers.name) {
+          answers.name = 'agy-adc';
+        }
+        if (answers.authMode !== 'api_key') {
+          answers.baseUrl = null;
+          answers.authToken = null;
+        }
+      }
+
       await saveProvider(this, answers);
     } catch (error) {
       if (this.isEscCancelled(error)) {

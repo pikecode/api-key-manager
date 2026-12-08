@@ -10,7 +10,10 @@
  */
 const AUTH_MODE_DISPLAY = {
   api_key: 'API Key 模式',
-  auth_token: 'Auth Token 模式'
+  auth_token: 'Auth Token 模式',
+  chatgpt_login: '官方网页登录 (OpenAI)',
+  google_login: 'Google 账号登录',
+  adc: 'Google Cloud ADC'
 };
 
 /**
@@ -60,7 +63,8 @@ const ESC_LOGS = {
  */
 const IDE_NAMES = {
   CLAUDE: 'claude',
-  CODEX: 'codex'
+  CODEX: 'codex',
+  ANTIGRAVITY: 'antigravity'
 };
 
 /**
@@ -68,7 +72,8 @@ const IDE_NAMES = {
  */
 const IDE_DISPLAY_NAMES = {
   claude: 'Claude Code',
-  codex: 'Codex CLI'
+  codex: 'Codex CLI',
+  antigravity: 'Antigravity CLI'
 };
 
 // ============ 状态检查常量 ============
@@ -164,6 +169,7 @@ const MESSAGES = {
   NO_PROVIDER_CONFIGURED: '暂无配置的供应商',
   NO_CODEX_PROVIDER: '暂无 Codex CLI 供应商配置',
   NO_CLAUDE_PROVIDER: '暂无 Claude Code 供应商配置',
+  NO_ANTIGRAVITY_PROVIDER: '暂无 Antigravity CLI 供应商配置',
   ADD_FIRST_PROVIDER: '请先运行 "akm add" 添加供应商配置'
 };
 
@@ -192,7 +198,10 @@ const ENV_VARS = {
   ANTHROPIC_AUTH_TOKEN: 'ANTHROPIC_AUTH_TOKEN',
   ANTHROPIC_API_KEY: 'ANTHROPIC_API_KEY',
   OPENAI_API_KEY: 'OPENAI_API_KEY',
-  OPENAI_BASE_URL: 'OPENAI_BASE_URL'
+  OPENAI_BASE_URL: 'OPENAI_BASE_URL',
+  GEMINI_API_KEY: 'GEMINI_API_KEY',
+  GOOGLE_GEMINI_BASE_URL: 'GOOGLE_GEMINI_BASE_URL',
+  AGY_ADC_AUTH: 'AGY_ADC_AUTH'
 };
 
 module.exports = {

@@ -8,6 +8,7 @@ const chalk = require('chalk');
 const { configManager } = require('../config');
 const { Logger } = require('../utils/logger');
 const inquirer = require('inquirer');
+const { filterProvidersByIde, getIdeTag } = require('../utils/ide-registry');
 
 /**
  * 批量更新供应商配置
@@ -19,11 +20,7 @@ async function batchUpdate(options = {}) {
     let providers = configManager.listProviders();
 
     // 应用过滤器
-    if (options.filter === 'codex') {
-      providers = providers.filter(p => p.ideName === 'codex');
-    } else if (options.filter === 'claude') {
-      providers = providers.filter(p => p.ideName !== 'codex');
-    }
+    providers = filterProvidersByIde(providers, options.filter);
 
     if (providers.length === 0) {
       Logger.warning('暂无可更新的供应商');
@@ -36,7 +33,7 @@ async function batchUpdate(options = {}) {
 
     console.log(chalk.yellow(`将更新以下 ${providers.length} 个供应商:`));
     providers.forEach(p => {
-      const ideTag = p.ideName === 'codex' ? chalk.cyan('[Codex]') : chalk.magenta('[Claude]');
+      const ideTag = getIdeTag(p.ideName, chalk);
       console.log(`  ${ideTag} ${p.name} (${p.displayName})`);
     });
     console.log();
@@ -197,11 +194,7 @@ async function batchDelete(options = {}) {
     let providers = configManager.listProviders();
 
     // 应用过滤器
-    if (options.filter === 'codex') {
-      providers = providers.filter(p => p.ideName === 'codex');
-    } else if (options.filter === 'claude') {
-      providers = providers.filter(p => p.ideName !== 'codex');
-    }
+    providers = filterProvidersByIde(providers, options.filter);
 
     // 根据条件过滤
     if (options.unused) {
@@ -223,7 +216,7 @@ async function batchDelete(options = {}) {
 
     console.log(chalk.red(`将删除以下 ${providers.length} 个供应商:`));
     providers.forEach(p => {
-      const ideTag = p.ideName === 'codex' ? chalk.cyan('[Codex]') : chalk.magenta('[Claude]');
+      const ideTag = getIdeTag(p.ideName, chalk);
       const lastUsed = p.lastUsed
         ? new Date(p.lastUsed).toLocaleDateString('zh-CN')
         : '从未使用';

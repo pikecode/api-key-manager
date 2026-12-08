@@ -10,6 +10,12 @@ const path = require('path');
 const os = require('os');
 const { configManager } = require('../config');
 const { Logger } = require('../utils/logger');
+const {
+  filterProvidersByIde,
+  getIdeDisplayName,
+  getIdeTitleSuffix,
+  getIdeTag
+} = require('../utils/ide-registry');
 const { ProviderStatusChecker } = require('../utils/provider-status-checker');
 
 /**
@@ -166,7 +172,7 @@ class BenchmarkRunner {
     results.forEach(result => {
       lines.push(`### ${result.displayName} (${result.provider})`);
       lines.push('');
-      lines.push(`- **IDE类型**: ${result.ideName === 'codex' ? 'Codex CLI' : 'Claude Code'}`);
+      lines.push(`- **IDE类型**: ${getIdeDisplayName(result.ideName)}`);
       lines.push(`- **平均延迟**: ${result.average > 0 ? Math.round(result.average) + 'ms' : 'N/A'}`);
       lines.push(`- **延迟范围**: ${result.min > 0 ? Math.round(result.min) : 'N/A'}ms ~ ${result.max > 0 ? Math.round(result.max) : 'N/A'}ms`);
       lines.push(`- **成功率**: ${Math.round(result.successRate)}%`);
@@ -218,7 +224,7 @@ class BenchmarkRunner {
       const rankMedal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `${rank}.`;
       const isCurrent = result.provider === currentProvider?.name;
       const statusIcon = isCurrent ? '✅' : '🔹';
-      const ideTag = result.ideName === 'codex' ? chalk.cyan('[Codex]') : chalk.magenta('[Claude]');
+      const ideTag = getIdeTag(result.ideName, chalk);
       const nameColor = isCurrent ? chalk.green : chalk.white;
 
       console.log(`${rankMedal} ${statusIcon} ${ideTag} ${nameColor(result.provider)} (${result.displayName})`);
@@ -264,18 +270,14 @@ async function benchmarkCommand(options = {}) {
     let providers = configManager.listProviders();
 
     // 应用过滤器
-    if (options.filter === 'codex') {
-      providers = providers.filter(p => p.ideName === 'codex');
-    } else if (options.filter === 'claude') {
-      providers = providers.filter(p => p.ideName !== 'codex');
-    }
+    providers = filterProvidersByIde(providers, options.filter);
 
     if (providers.length === 0) {
       Logger.warning('暂无可测试的供应商');
       return;
     }
 
-    const titleSuffix = options.filter === 'codex' ? ' (Codex CLI)' : (options.filter === 'claude' ? ' (Claude Code)' : '');
+    const titleSuffix = getIdeTitleSuffix(options.filter);
     console.log(chalk.blue(`\n🏁 性能测试${titleSuffix}`));
     console.log(chalk.gray('═'.repeat(80)));
     console.log();

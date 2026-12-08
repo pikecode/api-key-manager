@@ -81,6 +81,44 @@ class CurrentConfig {
         return;
       }
 
+      if (currentProvider.ideName === 'antigravity') {
+        const authMode = currentProvider.authMode || 'api_key';
+        console.log(chalk.gray('IDE: Antigravity CLI (agy)'));
+        console.log(
+          chalk.gray(`认证模式: ${AUTH_MODE_DISPLAY[authMode] || authMode}`)
+        );
+        if (currentProvider.baseUrl) {
+          console.log(chalk.gray(`GOOGLE_GEMINI_BASE_URL: ${currentProvider.baseUrl}`));
+        }
+        if (currentProvider.authToken) {
+          console.log(chalk.gray(`GEMINI_API_KEY: ${currentProvider.authToken}`));
+        }
+        if (currentProvider.models?.primary) {
+          console.log(chalk.gray(`默认模型: ${currentProvider.models.primary}`));
+        }
+        console.log(
+          chalk.gray(`创建时间: ${new Date(currentProvider.createdAt).toLocaleString()}`)
+        );
+        console.log(chalk.gray(`最后使用: ${new Date(currentProvider.lastUsed).toLocaleString()}`));
+        console.log(chalk.gray('═'.repeat(60)));
+
+        console.log(chalk.blue('\n🔧 环境变量设置:'));
+        if (authMode === 'api_key') {
+          if (currentProvider.baseUrl) {
+            console.log(chalk.gray(formatShellAssignment('GOOGLE_GEMINI_BASE_URL', currentProvider.baseUrl, shell)));
+          }
+          if (currentProvider.authToken) {
+            console.log(chalk.gray(formatShellAssignment('GEMINI_API_KEY', currentProvider.authToken, shell)));
+          }
+        } else if (authMode === 'adc') {
+          console.log(chalk.gray(formatShellAssignment('AGY_ADC_AUTH', 'true', shell)));
+        }
+        const settingsArg = JSON.stringify({ modelProvider: authMode === 'api_key' ? 'gemini' : '' });
+        const modelFlag = currentProvider.models?.primary ? ` --model ${JSON.stringify(currentProvider.models.primary)}` : '';
+        console.log(chalk.gray(`agy --settings '${settingsArg}'${modelFlag}`));
+        return;
+      }
+
       // 显示认证模式
       console.log(
         chalk.gray(

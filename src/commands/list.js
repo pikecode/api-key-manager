@@ -9,6 +9,12 @@ const { configManager } = require('../config');
 const { Logger } = require('../utils/logger');
 const { ProviderStatusChecker } = require('../utils/provider-status-checker');
 const { AUTH_MODE_DISPLAY } = require('../constants');
+const {
+  filterProvidersByIde,
+  getIdeDisplayName,
+  getIdeTitleSuffix,
+  getIdeTag
+} = require('../utils/ide-registry');
 
 /**
  * 供应商列表显示类
@@ -38,17 +44,13 @@ class ProviderLister {
       const currentProvider = this.configManager.getCurrentProvider();
 
       // 应用过滤器
-      if (filter === 'codex') {
-        providers = providers.filter(p => p.ideName === 'codex');
-      } else if (filter === 'claude') {
-        providers = providers.filter(p => p.ideName !== 'codex');
-      }
+      providers = filterProvidersByIde(providers, filter);
 
       const statusMap = checkStatus ? await this.statusChecker.checkAll(providers) : {};
 
       if (providers.length === 0) {
         if (filter) {
-          const filterName = filter === 'codex' ? 'Codex CLI' : 'Claude Code';
+          const filterName = getIdeDisplayName(filter);
           Logger.warning(`暂无 ${filterName} 供应商配置`);
         } else {
           Logger.warning('暂无配置的供应商');
@@ -72,8 +74,7 @@ class ProviderLister {
         return;
       }
 
-      const titleSuffix =
-        filter === 'codex' ? ' (Codex CLI)' : filter === 'claude' ? ' (Claude Code)' : '';
+      const titleSuffix = getIdeTitleSuffix(filter);
       console.log(chalk.blue(`\n📋 供应商列表${titleSuffix}:`));
       console.log(chalk.gray('═'.repeat(60)));
 
@@ -83,8 +84,7 @@ class ProviderLister {
         const nameColor = isCurrent ? chalk.green : chalk.white;
 
         // IDE 类型标签
-        const ideTag =
-          provider.ideName === 'codex' ? chalk.cyan('[Codex]') : chalk.magenta('[Claude]');
+        const ideTag = getIdeTag(provider.ideName, chalk);
 
         // 如果有别名，显示别名
         const aliasText = provider.alias ? chalk.yellow(` [别名: ${provider.alias}]`) : '';
@@ -113,6 +113,17 @@ class ProviderLister {
           }
           if (provider.authToken) {
             console.log(chalk.gray(`   OPENAI_API_KEY: ${provider.authToken}`));
+          }
+        } else if (provider.ideName === 'antigravity') {
+          console.log(chalk.gray('   IDE: Antigravity CLI (agy)'));
+          console.log(
+            chalk.gray(`   认证模式: ${AUTH_MODE_DISPLAY[provider.authMode] || provider.authMode || 'api_key'}`)
+          );
+          if (provider.baseUrl) {
+            console.log(chalk.gray(`   GOOGLE_GEMINI_BASE_URL: ${provider.baseUrl}`));
+          }
+          if (provider.authToken) {
+            console.log(chalk.gray(`   GEMINI_API_KEY: ${provider.authToken}`));
           }
         } else {
           // 显示认证模式

@@ -11,7 +11,8 @@ const { validator } = require('../utils/validator');
 const { Logger } = require('../utils/logger');
 const { UIHelper } = require('../utils/ui-helper');
 const { BaseCommand } = require('./BaseCommand');
-const { getCodexLaunchArgs, checkExclusiveArgs } = require('../utils/launch-args');
+const { getLaunchArgs, checkExclusiveArgs } = require('../utils/launch-args');
+const { normalizeIdeName } = require('../utils/ide-registry');
 
 /**
  * 供应商克隆器类
@@ -72,7 +73,9 @@ class ProviderCloner extends BaseCommand {
     console.log(UIHelper.createTitle(`克隆供应商: ${source.displayName || source.name}`, UIHelper.icons.copy || '📋'));
     console.log();
 
-    const isCodex = source.ideName === 'codex';
+    const ideName = normalizeIdeName(source.ideName);
+    const isCodex = ideName === 'codex';
+    const isAntigravity = ideName === 'antigravity';
     const escListener = this.createESCListener(() => {
       Logger.info('取消克隆供应商。');
     }, '取消克隆');
@@ -113,7 +116,7 @@ class ProviderCloner extends BaseCommand {
       let fieldsToModify;
       try {
         const fieldChoices = [
-          { name: `🔑 Token（当前: ${source.authToken ? source.authToken.slice(0, 8) + '...' : '未设置'}）`, value: 'authToken', checked: true },
+          { name: `🔑 Token（当前: ${source.authToken ? source.authToken.slice(0, 8) + '...' : '未设置'}）`, value: 'authToken', checked: !isAntigravity || (source.authMode || 'api_key') === 'api_key' },
           { name: `🌐 基础URL（当前: ${source.baseUrl || '默认'}）`, value: 'baseUrl' }
         ];
         if (!isCodex) {
@@ -145,7 +148,11 @@ class ProviderCloner extends BaseCommand {
           questions.push({
             type: 'input',
             name: 'authToken',
-            message: isCodex ? 'OpenAI API Key:' : 'Token:',
+            message: isCodex
+              ? 'OpenAI API Key:'
+              : isAntigravity
+                ? 'Gemini API Key:'
+                : 'Token:',
             default: source.authToken,
             validate: (input) => validator.validateToken(input) || true
           });
@@ -169,40 +176,37 @@ class ProviderCloner extends BaseCommand {
             type: 'list',
             name: 'authMode',
             message: '认证模式:',
-            choices: [
-              { name: '🔑 ANTHROPIC_API_KEY - 大多数第三方代理使用', value: 'api_key' },
-              { name: '🔐 ANTHROPIC_AUTH_TOKEN - 部分服务商使用', value: 'auth_token' }
-            ],
+            choices: isAntigravity
+              ? [
+                { name: '🔑 Gemini API Key - 使用 GEMINI_API_KEY 直连或代理', value: 'api_key' },
+                { name: '🌐 Google 账号登录 - 使用官方 Google OAuth 登录', value: 'google_login' },
+                { name: '☁️  Google Cloud ADC - 使用 AGY_ADC_AUTH 企业无头凭据', value: 'adc' }
+              ]
+              : [
+                { name: '🔑 ANTHROPIC_API_KEY - 大多数第三方代理使用', value: 'api_key' },
+                { name: '🔐 ANTHROPIC_AUTH_TOKEN - 部分服务商使用', value: 'auth_token' }
+              ],
             default: source.authMode || 'api_key'
           });
         }
 
         if (fieldsToModify.includes('launchArgs')) {
-          if (isCodex) {
-            const codexArgs = getCodexLaunchArgs();
-            questions.push({
-              type: 'checkbox',
-              name: 'launchArgs',
-              message: 'Codex 启动参数:',
-              choices: codexArgs.map(arg => ({
-                name: `${arg.label} (${arg.name})${arg.description ? ' - ' + arg.description : ''}`,
-                value: arg.name,
-                checked: (source.launchArgs || []).includes(arg.name)
-              })),
-              validate: (selected) => checkExclusiveArgs(selected, codexArgs) || true
-            });
-          } else {
-            questions.push({
-              type: 'checkbox',
-              name: 'launchArgs',
-              message: '启动参数:',
-              choices: validator.getAvailableLaunchArgs().map(arg => ({
-                name: `${arg.label || arg.name} (${arg.name})${arg.description ? ' - ' + arg.description : ''}`,
-                value: arg.name,
-                checked: (source.launchArgs || []).includes(arg.name)
-              }))
-            });
-          }
+          const ideArgs = getLaunchArgs(ideName);
+          questions.push({
+            type: 'checkbox',
+            name: 'launchArgs',
+            message: isCodex
+              ? 'Codex 启动参数:'
+              : isAntigravity
+                ? 'Antigravity 启动参数:'
+                : '启动参数:',
+            choices: ideArgs.map(arg => ({
+              name: `${arg.label || arg.name} (${arg.name})${arg.description ? ' - ' + arg.description : ''}`,
+              value: arg.name,
+              checked: (source.launchArgs || []).includes(arg.name)
+            })),
+            validate: (selected) => checkExclusiveArgs(selected, ideArgs) || true
+          });
         }
 
         if (questions.length > 0) {

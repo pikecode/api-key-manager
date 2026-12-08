@@ -10,6 +10,7 @@ const { AUTH_MODE_DISPLAY, BASE_URL } = require('../../constants');
 const { ProviderDetailsHelper } = require('./provider-details-helper');
 const { ProviderEditQuestionsHelper } = require('./provider-edit-questions-helper');
 const { validator } = require('../../utils/validator');
+const { normalizeIdeName } = require('../../utils/ide-registry');
 
 class ProviderManager {
   constructor(baseCommand) {
@@ -95,7 +96,7 @@ class ProviderManager {
       console.log(UIHelper.createTitle(`编辑供应商: ${provider.displayName || provider.name}`, UIHelper.icons.edit));
       console.log();
 
-      const isCodex = provider.ideName === 'codex';
+      const ideName = normalizeIdeName(provider.ideName);
       const questions = ProviderEditQuestionsHelper.buildQuestions(provider, validator);
 
       let answers;
@@ -131,7 +132,7 @@ class ProviderManager {
           : (provider.launchArgs || [])
       };
 
-      if (!isCodex) {
+      if (ideName === 'claude') {
         updatedProvider.compatibility = { thinkingMode: answers.thinkingMode || provider.compatibility?.thinkingMode || 'default' };
         updatedProvider.authMode = answers.authMode;
         updatedProvider.models = {
@@ -139,16 +140,25 @@ class ProviderManager {
           primary: answers.primaryModel || null,
           smallFast: answers.smallFastModel || null
         };
-      } else {
+      } else if (ideName === 'codex') {
         updatedProvider.authMode = answers.authMode || provider.authMode || 'api_key';
         if (updatedProvider.authMode === 'chatgpt_login') {
           updatedProvider.baseUrl = null;
           updatedProvider.authToken = null;
         }
         updatedProvider.models = null;
+      } else if (ideName === 'antigravity') {
+        updatedProvider.authMode = answers.authMode || provider.authMode || 'api_key';
+        if (updatedProvider.authMode !== 'api_key') {
+          updatedProvider.baseUrl = null;
+          updatedProvider.authToken = null;
+        }
+        updatedProvider.models = answers.primaryModel
+          ? { primary: answers.primaryModel, smallFast: null }
+          : null;
       }
 
-      updatedProvider.ideName = isCodex ? 'codex' : 'claude';
+      updatedProvider.ideName = ideName;
 
       const providers = { ...originalConfig.providers };
       delete providers[originalName];

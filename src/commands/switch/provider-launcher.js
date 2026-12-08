@@ -1,9 +1,15 @@
 const { executeWithEnv } = require('../../utils/env-launcher');
 const { executeCodexWithEnv } = require('../../utils/codex-launcher');
+const { executeAntigravityWithEnv } = require('../../utils/antigravity-launcher');
 
 async function launchProviderProcess(provider, selectedLaunchArgs, options = {}) {
   if (provider.ideName === 'codex') {
     await executeCodexWithEnv(provider, selectedLaunchArgs, options);
+    return;
+  }
+
+  if (provider.ideName === 'antigravity') {
+    await executeAntigravityWithEnv(provider, selectedLaunchArgs, options);
     return;
   }
 

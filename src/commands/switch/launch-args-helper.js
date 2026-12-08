@@ -3,16 +3,17 @@
  * 启动参数辅助函数
  */
 
-const { getClaudeLaunchArgs, getCodexLaunchArgs, checkExclusiveArgs } = require('../../utils/launch-args');
+const { getLaunchArgs, checkExclusiveArgs } = require('../../utils/launch-args');
+const { normalizeIdeName, getIdeDisplayName } = require('../../utils/ide-registry');
 
 class LaunchArgsHelper {
   /**
    * 获取可用的启动参数
-   * @param {boolean} isCodex - 是否是 Codex
+   * @param {string|boolean} ideNameOrIsCodex - IDE 名称或兼容旧版的布尔值 isCodex
    * @returns {Array} 启动参数列表
    */
-  static getAvailableLaunchArgs(isCodex) {
-    return isCodex ? getCodexLaunchArgs() : getClaudeLaunchArgs();
+  static getAvailableLaunchArgs(ideNameOrIsCodex) {
+    return getLaunchArgs(normalizeIdeName(ideNameOrIsCodex));
   }
 
   /**
@@ -80,11 +81,11 @@ class LaunchArgsHelper {
 
   /**
    * 获取 IDE 显示名称
-   * @param {boolean} isCodex - 是否是 Codex
+   * @param {string|boolean} ideNameOrIsCodex - IDE 名称或兼容旧版的布尔值 isCodex
    * @returns {string} IDE 显示名称
    */
-  static getIDEDisplayName(isCodex) {
-    return isCodex ? 'Codex CLI' : 'Claude Code';
+  static getIDEDisplayName(ideNameOrIsCodex) {
+    return getIdeDisplayName(ideNameOrIsCodex);
   }
 }
 

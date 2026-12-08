@@ -1,5 +1,6 @@
 const { stripVTControlCharacters } = require('node:util');
 const { compactTerminalText } = require('../../utils/terminal-format');
+const { getIdeTag } = require('../../utils/ide-registry');
 
 class ProviderChoicesHelper {
   static buildProviderChoices(providers, options = {}) {
@@ -47,15 +48,18 @@ class ProviderChoicesHelper {
     const icon = StatusHelper.getIconForState(availability?.state);
     const statusText = StatusHelper.formatAvailability(availability);
     const statusLabel = chalk.gray('-') + ' ' + statusText;
-    const ideTag = provider.ideName === 'codex'
-      ? chalk.cyan('[Codex]')
-      : chalk.magenta('[Claude]');
+    const ideTag = getIdeTag(provider.ideName, chalk);
     const lastUsedLabel = isLastUsed ? UIHelper.colors.muted(' --- 上次使用') : '';
 
-    // 官方登录特殊标记
-    const authModeLabel = provider.authMode === 'chatgpt_login'
-      ? chalk.green(' 🌐 官方登录')
-      : '';
+    // 特殊认证模式标记
+    let authModeLabel = '';
+    if (provider.authMode === 'chatgpt_login') {
+      authModeLabel = chalk.green(' 🌐 官方登录');
+    } else if (provider.authMode === 'google_login') {
+      authModeLabel = chalk.green(' 🌐 Google 登录');
+    } else if (provider.authMode === 'adc') {
+      authModeLabel = chalk.cyan(' ☁️  ADC');
+    }
 
     const label = `${icon} ${ideTag} ${UIHelper.formatProvider(provider)}${authModeLabel}${lastUsedLabel} ${statusLabel}`;
     const plain = stripVTControlCharacters(label);

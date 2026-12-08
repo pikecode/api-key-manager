@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 
-const { program } = require('commander');
+const { program, Option } = require('commander');
 const chalk = require('chalk');
 const { main } = require('../src/index');
 const { registry } = require('../src/CommandRegistry');
 const pkg = require('../package.json');
 const { checkForUpdates } = require('../src/utils/update-checker');
+const { resolveIdeFilter } = require('../src/utils/ide-registry');
+
+const antigravityAliasOption = () => new Option('--antigravity', '同 --agy').hideHelp();
 
 // 命令分组定义
 const COMMAND_GROUPS = {
@@ -121,9 +124,11 @@ program
   .description('添加新的API密钥配置')
   .option('--codex', '直接添加 Codex CLI 供应商')
   .option('--claude', '直接添加 Claude Code 供应商')
+  .option('--agy', '直接添加 Antigravity CLI (agy) 供应商')
+  .addOption(antigravityAliasOption())
   .action(async options => {
     try {
-      const ideName = options.codex ? 'codex' : options.claude ? 'claude' : null;
+      const ideName = resolveIdeFilter(options);
       await registry.executeCommand('add', { ideName });
     } catch (error) {
       console.error(chalk.red('❌ 添加失败:'), error.message);
@@ -138,12 +143,14 @@ program
   .argument('[provider]', '直接切换到指定供应商')
   .option('--codex', '仅显示 Codex CLI 供应商')
   .option('--claude', '仅显示 Claude Code 供应商')
+  .option('--agy', '仅显示 Antigravity CLI (agy) 供应商')
+  .addOption(antigravityAliasOption())
   .option('-q, --quick', '快速启动（使用默认或上次的启动参数）')
   .option('--no-args', '以空参数启动（不使用任何启动参数）')
   .option('--relogin', 'Codex 官方登录模式下清理当前 Session 并重新网页登录')
   .action(async (provider, options) => {
     try {
-      const filter = options.codex ? 'codex' : options.claude ? 'claude' : null;
+      const filter = resolveIdeFilter(options);
       await registry.executeCommand('switch', provider, {
         filter,
         quick: options.quick,
@@ -176,12 +183,14 @@ program
   .description('列出所有API密钥配置')
   .option('--codex', '仅显示 Codex CLI 供应商')
   .option('--claude', '仅显示 Claude Code 供应商')
+  .option('--agy', '仅显示 Antigravity CLI (agy) 供应商')
+  .addOption(antigravityAliasOption())
   .option('--status', '检测供应商在线状态')
   .option('--json', '以 JSON 输出配置')
   .option('--show-token', '兼容参数：Token 默认完整显示')
   .action(async options => {
     try {
-      const filter = options.codex ? 'codex' : options.claude ? 'claude' : null;
+      const filter = resolveIdeFilter(options);
       await registry.executeCommand('list', filter, {
         checkStatus: options.status,
         json: options.json
@@ -278,9 +287,11 @@ program
   .argument('[provider]', '要验证的供应商名称（不指定则验证全部）')
   .option('--codex', '仅验证 Codex CLI 供应商')
   .option('--claude', '仅验证 Claude Code 供应商')
+  .option('--agy', '仅验证 Antigravity CLI (agy) 供应商')
+  .addOption(antigravityAliasOption())
   .action(async (provider, options) => {
     try {
-      const filter = options.codex ? 'codex' : options.claude ? 'claude' : null;
+      const filter = resolveIdeFilter(options);
       await registry.executeCommand('validate', provider, { filter });
     } catch (error) {
       console.error(chalk.red('❌ 验证失败:'), error.message);
@@ -309,12 +320,14 @@ program
   .argument('[provider]', '要查看统计的供应商名称（不指定则显示全部）')
   .option('--codex', '仅显示 Codex CLI 供应商')
   .option('--claude', '仅显示 Claude Code 供应商')
+  .option('--agy', '仅显示 Antigravity CLI (agy) 供应商')
+  .addOption(antigravityAliasOption())
   .option('-r, --recommend', '显示智能推荐')
   .option('-s, --sort <type>', '排序方式: usage(使用次数), time(最近使用), name(名称)', 'usage')
   .option('-l, --limit <number>', '推荐列表数量限制', '5')
   .action(async (provider, options) => {
     try {
-      const filter = options.codex ? 'codex' : options.claude ? 'claude' : null;
+      const filter = resolveIdeFilter(options);
       const limit = parseInt(options.limit, 10);
       await registry.executeCommand('stats', provider, {
         filter,
@@ -335,12 +348,14 @@ program
   .argument('[provider]', '要检查的供应商名称（不指定则检查全部）')
   .option('--codex', '仅检查 Codex CLI 供应商')
   .option('--claude', '仅检查 Claude Code 供应商')
+  .option('--agy', '仅检查 Antigravity CLI (agy) 供应商')
+  .addOption(antigravityAliasOption())
   .option('--connectivity', '执行在线 API 检查（可能产生费用）')
   .option('--no-connectivity', '兼容参数：跳过在线 API 检查')
   .option('--json', '以 JSON 输出健康检查结果')
   .action(async (provider, options) => {
     try {
-      const filter = options.codex ? 'codex' : options.claude ? 'claude' : null;
+      const filter = resolveIdeFilter(options);
       await registry.executeCommand('health', provider, {
         filter,
         connectivity: options.connectivity === true,
@@ -358,10 +373,12 @@ program
   .description('批量操作供应商 (operations: update, delete)')
   .option('--codex', '仅操作 Codex CLI 供应商')
   .option('--claude', '仅操作 Claude Code 供应商')
+  .option('--agy', '仅操作 Antigravity CLI (agy) 供应商')
+  .addOption(antigravityAliasOption())
   .option('--unused', '仅操作长期未使用的供应商 (90天以上)')
   .action(async (operation, options) => {
     try {
-      const filter = options.codex ? 'codex' : options.claude ? 'claude' : null;
+      const filter = resolveIdeFilter(options);
       await registry.executeCommand('batch', operation, {
         filter,
         unused: options.unused
@@ -378,12 +395,14 @@ program
   .description('供应商性能测试和对比')
   .option('--codex', '仅测试 Codex CLI 供应商')
   .option('--claude', '仅测试 Claude Code 供应商')
+  .option('--agy', '仅测试 Antigravity CLI (agy) 供应商')
+  .addOption(antigravityAliasOption())
   .option('-r, --rounds <number>', '每个供应商测试轮数', '3')
   .option('-p, --parallel', '并行测试（更快但可能不准确）')
   .option('--report [file]', '生成 Markdown 测试报告')
   .action(async options => {
     try {
-      const filter = options.codex ? 'codex' : options.claude ? 'claude' : null;
+      const filter = resolveIdeFilter(options);
       const rounds = parseInt(options.rounds, 10);
       await registry.executeCommand('benchmark', {
         filter,

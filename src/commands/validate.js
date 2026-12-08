@@ -8,6 +8,12 @@ const chalk = require('chalk');
 const { configManager } = require('../config');
 const { Logger } = require('../utils/logger');
 const { ProviderStatusChecker } = require('../utils/provider-status-checker');
+const {
+  filterProvidersByIde,
+  getIdeDisplayName,
+  getIdeTitleSuffix,
+  getIdeTag
+} = require('../utils/ide-registry');
 const { UIHelper } = require('../utils/ui-helper');
 
 /**
@@ -75,15 +81,11 @@ class ProviderValidator {
       let providers = this.configManager.listProviders();
 
       // 应用过滤器
-      if (filter === 'codex') {
-        providers = providers.filter(p => p.ideName === 'codex');
-      } else if (filter === 'claude') {
-        providers = providers.filter(p => p.ideName !== 'codex');
-      }
+      providers = filterProvidersByIde(providers, filter);
 
       if (providers.length === 0) {
         if (filter) {
-          const filterName = filter === 'codex' ? 'Codex CLI' : 'Claude Code';
+          const filterName = getIdeDisplayName(filter);
           Logger.warning(`暂无 ${filterName} 供应商配置`);
         } else {
           Logger.warning('暂无配置的供应商');
@@ -92,7 +94,7 @@ class ProviderValidator {
         return;
       }
 
-      const titleSuffix = filter === 'codex' ? ' (Codex CLI)' : (filter === 'claude' ? ' (Claude Code)' : '');
+      const titleSuffix = getIdeTitleSuffix(filter);
       console.log(chalk.blue(`\n🔍 正在验证供应商配置${titleSuffix}...`));
       console.log(chalk.gray('═'.repeat(60)));
       console.log();
@@ -163,6 +165,12 @@ class ProviderValidator {
       if (provider.baseUrl) {
         console.log(chalk.gray(`   OPENAI_BASE_URL: ${provider.baseUrl}`));
       }
+    } else if (provider.ideName === 'antigravity') {
+      console.log(chalk.gray('   IDE: Antigravity CLI (agy)'));
+      console.log(chalk.gray(`   认证模式: ${provider.authMode || 'api_key'}`));
+      if (provider.baseUrl) {
+        console.log(chalk.gray(`   GOOGLE_GEMINI_BASE_URL: ${provider.baseUrl}`));
+      }
     } else {
       console.log(chalk.gray('   IDE: Claude Code'));
       console.log(chalk.gray(`   认证模式: ${provider.authMode}`));
@@ -208,9 +216,7 @@ class ProviderValidator {
       const nameColor = isCurrent ? chalk.green : chalk.white;
 
       // IDE 类型标签
-      const ideTag = provider.ideName === 'codex'
-        ? chalk.cyan('[Codex]')
-        : chalk.magenta('[Claude]');
+      const ideTag = getIdeTag(provider.ideName, chalk);
 
       // 别名
       const aliasText = provider.alias ? chalk.yellow(` [别名: ${provider.alias}]`) : '';

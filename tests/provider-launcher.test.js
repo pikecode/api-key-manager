@@ -11,12 +11,17 @@ jest.mock('../src/utils/codex-launcher', () => ({
   executeCodexWithEnv: jest.fn()
 }));
 
+jest.mock('../src/utils/antigravity-launcher', () => ({
+  executeAntigravityWithEnv: jest.fn()
+}));
+
 const {
   launchProviderProcess,
   markProviderAsCurrent
 } = require('../src/commands/switch/provider-launcher');
 const { executeWithEnv } = require('../src/utils/env-launcher');
 const { executeCodexWithEnv } = require('../src/utils/codex-launcher');
+const { executeAntigravityWithEnv } = require('../src/utils/antigravity-launcher');
 
 describe('provider-launcher', () => {
   beforeEach(() => {
@@ -106,6 +111,21 @@ describe('provider-launcher', () => {
       await launchProviderProcess(provider, args, options);
 
       expect(executeCodexWithEnv).toHaveBeenCalledWith(provider, args, options);
+    });
+
+    it('应该为 Antigravity provider 调用 Antigravity launcher', async () => {
+      const provider = {
+        name: 'agy-provider',
+        ideName: 'antigravity'
+      };
+      const args = ['--continue'];
+      const options = { onStarted: jest.fn() };
+
+      await launchProviderProcess(provider, args, options);
+
+      expect(executeAntigravityWithEnv).toHaveBeenCalledWith(provider, args, options);
+      expect(executeWithEnv).not.toHaveBeenCalled();
+      expect(executeCodexWithEnv).not.toHaveBeenCalled();
     });
   });
 });

@@ -106,6 +106,12 @@ class ProviderStatusChecker {
       return result;
     }
 
+    if (provider.ideName === 'antigravity') {
+      const result = await this._checkAntigravity(provider);
+      this._setCachedStatus(provider, result);
+      return result;
+    }
+
     // auth_token 模式可留空 baseUrl（使用官方默认 API）
     // api_key 模式需要 baseUrl（用于自定义端点/代理）
     if (provider.authMode === 'auth_token' && !provider.baseUrl) {
@@ -338,6 +344,67 @@ class ProviderStatusChecker {
       }
 
       if (response.status === 401 || response.status === 403) {
+        return this._result('offline', `认证失败 (${response.status})`, null);
+      }
+
+      if (response.status >= 500) {
+        return this._result('degraded', `服务异常 (${response.status})`, null);
+      }
+
+      return this._result('offline', `请求失败 (${response.status})`, null);
+    } catch (error) {
+      if (error.name === 'AbortError') {
+        return this._result('offline', '请求超时', null);
+      }
+      return this._result('offline', `检测失败: ${error.message}`, null);
+    }
+  }
+
+  async _checkAntigravity(provider) {
+    const authMode = provider.authMode || 'api_key';
+    if (authMode === 'google_login') {
+      return this._result('unknown', 'Google 账号登录（本地认证）', null);
+    }
+    if (authMode === 'adc') {
+      return this._result('unknown', 'Google Cloud ADC（本地凭据）', null);
+    }
+    if (!provider.authToken) {
+      return this._result('unknown', '未配置 Gemini API Key', null);
+    }
+
+    const baseUrl = provider.baseUrl || 'https://generativelanguage.googleapis.com';
+    const base = baseUrl.replace(/\/+$/, '');
+    let modelsUrl;
+    if (base.endsWith('/models')) {
+      modelsUrl = base;
+    } else if (/\/v1(?:beta)?$/.test(base)) {
+      modelsUrl = `${base}/models`;
+    } else {
+      modelsUrl = `${base}/v1beta/models`;
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+
+      const start = process.hrtime.bigint();
+      const response = await fetch(modelsUrl, {
+        method: 'GET',
+        headers: {
+          'x-goog-api-key': provider.authToken,
+          'Content-Type': 'application/json'
+        },
+        signal: controller.signal
+      });
+      const latency = Number(process.hrtime.bigint() - start) / 1e6;
+
+      clearTimeout(timeoutId);
+
+      if (response.ok) {
+        return this._result('online', `可用 ${latency.toFixed(0)}ms`, latency);
+      }
+
+      if (response.status === 400 || response.status === 401 || response.status === 403) {
         return this._result('offline', `认证失败 (${response.status})`, null);
       }
 

@@ -1,6 +1,6 @@
 /**
  * 启动参数定义模块
- * 统一管理 Claude Code 和 Codex CLI 的启动参数
+ * 统一管理 Claude Code、Codex CLI 和 Antigravity CLI (agy) 的启动参数
  */
 
 const fs = require('fs-extra');
@@ -52,6 +52,29 @@ const codexLaunchArgs = [
   }
 ];
 
+const antigravityLaunchArgs = [
+  {
+    name: '--continue',
+    label: '继续上次对话',
+    description: '恢复最近的对话记录',
+    checked: false,
+    exclusive: ['--resume']
+  },
+  {
+    name: '--resume',
+    label: '从历史对话选择',
+    description: '列出已保存的历史对话并选择指定对话恢复',
+    checked: false,
+    exclusive: ['--continue']
+  },
+  {
+    name: '--dangerously-skip-permissions',
+    label: '最高权限',
+    description: '危险：自动批准所有工具权限请求',
+    checked: false
+  }
+];
+
 const dangerousImportArgs = new Set([
   '--dangerously-skip-permissions',
   '--dangerously-bypass-approvals-and-sandbox'
@@ -65,8 +88,18 @@ function getCodexLaunchArgs() {
   return codexLaunchArgs.map(arg => ({ ...arg }));
 }
 
+function getAntigravityLaunchArgs() {
+  return antigravityLaunchArgs.map(arg => ({ ...arg }));
+}
+
 function getLaunchArgs(ideName) {
-  return ideName === 'codex' ? getCodexLaunchArgs() : getClaudeLaunchArgs();
+  if (ideName === 'codex') {
+    return getCodexLaunchArgs();
+  }
+  if (ideName === 'antigravity') {
+    return getAntigravityLaunchArgs();
+  }
+  return getClaudeLaunchArgs();
 }
 
 /**
@@ -205,9 +238,36 @@ async function getCodexLaunchArgsWithHistory(_filterByHistory = true) {
   return args;
 }
 
+/**
+ * 获取 Antigravity 启动参数，根据历史对话存在情况动态禁用 --resume
+ * @param {boolean} _filterByHistory - 是否根据历史对话过滤参数（默认 true）
+ * @returns {Promise<Array>} 可用的启动参数数组
+ */
+async function getAntigravityLaunchArgsWithHistory(_filterByHistory = true) {
+  const args = antigravityLaunchArgs.map(arg => ({ ...arg }));
+
+  if (!_filterByHistory) {
+    return args;
+  }
+
+  const { hasAntigravityHistory } = require('./antigravity-history');
+  const hasHistory = await hasAntigravityHistory();
+  if (!hasHistory) {
+    const resumeArg = args.find(arg => arg.name === '--resume');
+    if (resumeArg) {
+      resumeArg.disabled = true;
+      resumeArg.description = '没有可用的历史对话';
+    }
+  }
+
+  return args;
+}
+
 module.exports = {
   getClaudeLaunchArgs,
   getCodexLaunchArgs,
+  getAntigravityLaunchArgs,
+  getAntigravityLaunchArgsWithHistory,
   getCodexLaunchArgsWithHistory,
   getLaunchArgs,
   checkExclusiveArgs,

@@ -1,22 +1,25 @@
 const { thinkingModeQuestion } = require('../../utils/claude-compatibility');
+const { normalizeIdeName } = require('../../utils/ide-registry');
 
 class ProviderEditQuestionsHelper {
   static buildQuestions(provider, validator) {
-    const isCodex = provider.ideName === 'codex';
+    const ideName = normalizeIdeName(provider.ideName);
     const questions = [
       this.buildNameQuestion(provider, validator),
       this.buildDisplayNameQuestion(provider, validator)
     ];
 
-    if (!isCodex) {
+    if (ideName === 'claude') {
       questions.push(...this.buildClaudeQuestions(provider, validator), thinkingModeQuestion(provider));
-    } else {
+    } else if (ideName === 'codex') {
       questions.push(this.buildCodexAuthModeQuestion(provider));
+    } else if (ideName === 'antigravity') {
+      questions.push(...this.buildAntigravityQuestions(provider, validator));
     }
 
     questions.push(
-      this.buildBaseUrlQuestion(provider, isCodex, validator),
-      this.buildAuthTokenQuestion(provider, isCodex, validator)
+      this.buildBaseUrlQuestion(provider, ideName, validator),
+      this.buildAuthTokenQuestion(provider, ideName, validator)
     );
 
     return questions;
@@ -103,14 +106,63 @@ class ProviderEditQuestionsHelper {
     };
   }
 
-  static buildBaseUrlQuestion(provider, isCodex, validator) {
+  static buildAntigravityQuestions(provider, validator) {
+    return [
+      {
+        type: 'list',
+        name: 'authMode',
+        message: 'Antigravity 认证方式:',
+        choices: [
+          { name: '🔑 Gemini API Key - 使用 GEMINI_API_KEY 直连或代理', value: 'api_key' },
+          { name: '🌐 Google 账号登录 - 使用官方 Google OAuth 登录', value: 'google_login' },
+          { name: '☁️  Google Cloud ADC - 使用 AGY_ADC_AUTH 企业无头凭据', value: 'adc' }
+        ],
+        default: provider.authMode || 'api_key'
+      },
+      {
+        type: 'input',
+        name: 'primaryModel',
+        message: '默认模型 (agy --model):',
+        default: provider.models?.primary || '',
+        prefillDefault: true,
+        allowEmpty: true,
+        validate: input => {
+          const error = validator.validateModel(input);
+          if (error) return error;
+          return true;
+        }
+      }
+    ];
+  }
+
+  static _requiresApiCredentials(provider, ideName, answers = {}) {
+    const normalized = normalizeIdeName(ideName);
+    const mode = answers.authMode || provider.authMode || 'api_key';
+    if (normalized === 'codex') {
+      return mode !== 'chatgpt_login';
+    }
+    if (normalized === 'antigravity') {
+      return mode === 'api_key';
+    }
+    return true;
+  }
+
+  static buildBaseUrlQuestion(provider, ideNameOrIsCodex, validator) {
+    const ideName = normalizeIdeName(ideNameOrIsCodex);
+    const message =
+      ideName === 'codex'
+        ? '基础URL (OPENAI_BASE_URL):'
+        : ideName === 'antigravity'
+          ? '基础URL (GOOGLE_GEMINI_BASE_URL，可留空):'
+          : '基础URL:';
     return {
       type: 'input',
       name: 'baseUrl',
-      message: isCodex ? '基础URL (OPENAI_BASE_URL):' : '基础URL:',
-      default: provider.baseUrl,
+      message,
+      default: provider.baseUrl || '',
       prefillDefault: true,
-      when: answers => !isCodex || (answers.authMode || provider.authMode || 'api_key') !== 'chatgpt_login',
+      allowEmpty: ideName !== 'claude',
+      when: answers => this._requiresApiCredentials(provider, ideName, answers),
       validate: input => {
         if (typeof validator?.validateUrl !== 'function') return true;
         return validator.validateUrl(input, false) || true;
@@ -118,20 +170,24 @@ class ProviderEditQuestionsHelper {
     };
   }
 
-  static buildAuthTokenQuestion(provider, isCodex, validator) {
+  static buildAuthTokenQuestion(provider, ideNameOrIsCodex, validator) {
+    const ideName = normalizeIdeName(ideNameOrIsCodex);
     return {
       type: 'input',
       name: 'authToken',
-      message: (answers) => {
-        if (isCodex) {
+      message: answers => {
+        if (ideName === 'codex') {
           return 'API Key (OPENAI_API_KEY):';
+        }
+        if (ideName === 'antigravity') {
+          return 'API Key (GEMINI_API_KEY):';
         }
         const envVar = answers.authMode === 'auth_token' ? 'ANTHROPIC_AUTH_TOKEN' : 'ANTHROPIC_API_KEY';
         return `Token (${envVar}):`;
       },
       default: provider.authToken,
       prefillDefault: true,
-      when: answers => !isCodex || (answers.authMode || provider.authMode || 'api_key') !== 'chatgpt_login',
+      when: answers => this._requiresApiCredentials(provider, ideName, answers),
       validate: input => {
         if (typeof validator?.validateToken !== 'function') return true;
         return validator.validateToken(input) || true;

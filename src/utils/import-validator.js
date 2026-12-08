@@ -2,6 +2,7 @@ const Ajv = require('ajv');
 const { validator } = require('./validator');
 const { assertSafeImportLaunchArgs } = require('./launch-args');
 const { containsUnsafeTerminalCharacters, escapeTerminalText } = require('./terminal-format');
+const { resolveCanonicalIdeName } = require('./ide-registry');
 
 const MAX_PROVIDERS = 200;
 
@@ -20,8 +21,10 @@ const providerSchema = {
     name: { type: 'string', maxLength: 100 },
     displayName: nullableString,
     alias: nullableString,
-    ideName: { enum: ['claude', 'codex'] },
-    authMode: { enum: ['api_key', 'api_token', 'auth_token', 'openai_api_key', 'chatgpt_login', null] },
+    ideName: { enum: ['claude', 'codex', 'antigravity'] },
+    authMode: {
+      enum: ['api_key', 'api_token', 'auth_token', 'openai_api_key', 'chatgpt_login', 'google_login', 'adc', null]
+    },
     authToken: { type: ['string', 'null'], maxLength: 16384 },
     baseUrl: { type: ['string', 'null'], maxLength: 2048 },
     models: {
@@ -102,7 +105,52 @@ const validateImportSchema = ajv.compile(importSchema);
 const validateConfigSchema = ajv.compile(configSchema);
 
 function formatSchemaErrors(errors = []) {
-  return errors.map(error => `${error.instancePath || '/'} ${error.message}`).join('；');
+  return errors
+    .map(error => {
+      const pathLabel = error.instancePath || '/';
+      if (error.keyword === 'enum' && Array.isArray(error.params?.allowedValues)) {
+        return `${pathLabel} ${error.message} (允许值: ${error.params.allowedValues.join(', ')})`;
+      }
+      return `${pathLabel} ${error.message}`;
+    })
+    .join('；');
+}
+
+function preprocessProviderIdeNames(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return data;
+  }
+  if (!data.providers || typeof data.providers !== 'object' || Array.isArray(data.providers)) {
+    return data;
+  }
+
+  const normalizedProviders = {};
+  for (const [name, provider] of Object.entries(data.providers)) {
+    let nextProvider = provider;
+    if (provider && typeof provider === 'object' && !Array.isArray(provider)) {
+      if (provider.ideName === null || provider.ideName === '') {
+        nextProvider = { ...provider };
+        delete nextProvider.ideName;
+      } else {
+        const canonicalIde = resolveCanonicalIdeName(provider.ideName);
+        if (canonicalIde) {
+          nextProvider = { ...provider, ideName: canonicalIde };
+        }
+      }
+    }
+
+    Object.defineProperty(normalizedProviders, name, {
+      value: nextProvider,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    });
+  }
+
+  return {
+    ...data,
+    providers: normalizedProviders
+  };
 }
 
 /**
@@ -111,13 +159,14 @@ function formatSchemaErrors(errors = []) {
  * @returns {object} 标准化后的导入数据
  */
 function validateAndNormalizeData(data, source) {
+  const preparedData = preprocessProviderIdeNames(data);
   const schemaValidator = source === 'import' ? validateImportSchema : validateConfigSchema;
-  if (!schemaValidator(data)) {
+  if (!schemaValidator(preparedData)) {
     throw new Error(`配置 Schema 校验失败: ${formatSchemaErrors(schemaValidator.errors)}`);
   }
 
   const normalizedProviders = {};
-  for (const [name, provider] of Object.entries(data.providers)) {
+  for (const [name, provider] of Object.entries(preparedData.providers)) {
     const safeName = escapeTerminalText(name);
     const nameError = validator.validateName(name);
     if (nameError) {
@@ -156,7 +205,15 @@ function validateAndNormalizeData(data, source) {
       }
     }
 
-    if (ideName === 'claude' && provider.authMode === 'openai_api_key') {
+    if (ideName === 'claude' && ['openai_api_key', 'chatgpt_login', 'google_login', 'adc'].includes(provider.authMode)) {
+      throw new Error(`供应商 "${safeName}" 的认证模式与 IDE 类型不匹配`);
+    }
+
+    if (ideName === 'codex' && ['auth_token', 'api_token', 'google_login', 'adc'].includes(provider.authMode)) {
+      throw new Error(`供应商 "${safeName}" 的认证模式与 IDE 类型不匹配`);
+    }
+
+    if (ideName === 'antigravity' && ['auth_token', 'api_token', 'openai_api_key', 'chatgpt_login'].includes(provider.authMode)) {
       throw new Error(`供应商 "${safeName}" 的认证模式与 IDE 类型不匹配`);
     }
 
@@ -171,31 +228,33 @@ function validateAndNormalizeData(data, source) {
       authMode:
         ideName === 'codex'
           ? provider.authMode || null
-          : provider.authMode === 'api_token'
-            ? 'auth_token'
-            : provider.authMode || 'api_key',
+          : ideName === 'antigravity'
+            ? provider.authMode || 'api_key'
+            : provider.authMode === 'api_token'
+              ? 'auth_token'
+              : provider.authMode || 'api_key',
       launchArgs,
       lastUsedArgs: provider.lastUsedArgs === null ? null : lastUsedArgs
     };
   }
 
   if (
-    data.currentProvider !== null &&
-    data.currentProvider !== undefined &&
-    !Object.prototype.hasOwnProperty.call(normalizedProviders, data.currentProvider)
+    preparedData.currentProvider !== null &&
+    preparedData.currentProvider !== undefined &&
+    !Object.prototype.hasOwnProperty.call(normalizedProviders, preparedData.currentProvider)
   ) {
     throw new Error(
-      `currentProvider 指向不存在的供应商: ${escapeTerminalText(data.currentProvider)}`
+      `currentProvider 指向不存在的供应商: ${escapeTerminalText(preparedData.currentProvider)}`
     );
   }
 
-  const currentProvider = data.currentProvider || null;
+  const currentProvider = preparedData.currentProvider || null;
   for (const [name, provider] of Object.entries(normalizedProviders)) {
     provider.current = name === currentProvider;
   }
 
   return {
-    ...data,
+    ...preparedData,
     providers: normalizedProviders
   };
 }

@@ -7,6 +7,12 @@
 const chalk = require('chalk');
 const { configManager } = require('../config');
 const { Logger } = require('../utils/logger');
+const {
+  matchesIdeFilter,
+  getIdeDisplayName,
+  getIdeTitleSuffix,
+  getIdeTag
+} = require('../utils/ide-registry');
 
 /**
  * 格式化时长
@@ -98,7 +104,7 @@ async function showProviderStats(providerName) {
 
     // 配置信息
     console.log(chalk.gray('配置详情:'));
-    console.log(chalk.gray(`  IDE类型: ${provider.ideName === 'codex' ? 'Codex CLI' : 'Claude Code'}`));
+    console.log(chalk.gray(`  IDE类型: ${getIdeDisplayName(provider.ideName)}`));
     if (provider.alias) {
       console.log(chalk.gray(`  别名: ${provider.alias}`));
     }
@@ -127,21 +133,16 @@ async function showAllStats(options = {}) {
     let allStats = configManager.getUsageStats();
 
     // 应用过滤器
-    if (options.filter === 'codex') {
+    if (options.filter) {
       allStats = allStats.filter(s => {
         const provider = configManager.getProvider(s.name);
-        return provider && provider.ideName === 'codex';
-      });
-    } else if (options.filter === 'claude') {
-      allStats = allStats.filter(s => {
-        const provider = configManager.getProvider(s.name);
-        return provider && provider.ideName !== 'codex';
+        return matchesIdeFilter(provider, options.filter);
       });
     }
 
     if (allStats.length === 0) {
       if (options.filter) {
-        const filterName = options.filter === 'codex' ? 'Codex CLI' : 'Claude Code';
+        const filterName = getIdeDisplayName(options.filter);
         Logger.warning(`暂无 ${filterName} 供应商配置`);
       } else {
         Logger.warning('暂无配置的供应商');
@@ -162,7 +163,7 @@ async function showAllStats(options = {}) {
     }
     // 默认已经按使用次数排序
 
-    const titleSuffix = options.filter === 'codex' ? ' (Codex CLI)' : (options.filter === 'claude' ? ' (Claude Code)' : '');
+    const titleSuffix = getIdeTitleSuffix(options.filter);
     console.log(chalk.blue(`\n📊 供应商使用统计${titleSuffix}`));
     console.log(chalk.gray('═'.repeat(60)));
     console.log();
@@ -174,9 +175,7 @@ async function showAllStats(options = {}) {
       const provider = configManager.getProvider(stats.name);
       const isCurrent = provider.name === currentProvider?.name;
       const statusIcon = isCurrent ? '✅' : '🔹';
-      const ideTag = provider.ideName === 'codex'
-        ? chalk.cyan('[Codex]')
-        : chalk.magenta('[Claude]');
+      const ideTag = getIdeTag(provider.ideName, chalk);
       const nameColor = isCurrent ? chalk.green : chalk.white;
       const aliasText = provider.alias ? chalk.yellow(` [${provider.alias}]`) : '';
 
@@ -227,7 +226,7 @@ async function showRecommendations(options = {}) {
       return;
     }
 
-    const titleSuffix = filter === 'codex' ? ' (Codex CLI)' : (filter === 'claude' ? ' (Claude Code)' : '');
+    const titleSuffix = getIdeTitleSuffix(filter);
     console.log(chalk.blue(`\n⭐ 推荐供应商${titleSuffix}`));
     console.log(chalk.gray('基于使用频率、最近使用时间和会话时长的智能推荐'));
     console.log(chalk.gray('═'.repeat(60)));
@@ -239,9 +238,7 @@ async function showRecommendations(options = {}) {
       const isCurrent = provider.name === currentProvider?.name;
       const rankIcon = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`;
       const statusIcon = isCurrent ? '✅' : '🔹';
-      const ideTag = provider.ideName === 'codex'
-        ? chalk.cyan('[Codex]')
-        : chalk.magenta('[Claude]');
+      const ideTag = getIdeTag(provider.ideName, chalk);
       const nameColor = isCurrent ? chalk.green : chalk.white;
       const aliasText = provider.alias ? chalk.yellow(` [${provider.alias}]`) : '';
 
