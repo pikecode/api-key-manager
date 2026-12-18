@@ -7,7 +7,8 @@
 const chalk = require('chalk');
 const { configManager } = require('../config');
 const { Logger } = require('../utils/logger');
-const { formatShellAssignment } = require('../utils/shell-snippets');
+const { formatShellAssignment, formatShellLaunch } = require('../utils/shell-snippets');
+const { AUTH_ENV_KEYS, buildAntigravityArgs, buildAntigravityEnvVariables } = require('../utils/antigravity-launcher');
 const { AUTH_MODE_DISPLAY } = require('../constants');
 
 /**
@@ -103,19 +104,10 @@ class CurrentConfig {
         console.log(chalk.gray('═'.repeat(60)));
 
         console.log(chalk.blue('\n🔧 环境变量设置:'));
-        if (authMode === 'api_key') {
-          if (currentProvider.baseUrl) {
-            console.log(chalk.gray(formatShellAssignment('GOOGLE_GEMINI_BASE_URL', currentProvider.baseUrl, shell)));
-          }
-          if (currentProvider.authToken) {
-            console.log(chalk.gray(formatShellAssignment('GEMINI_API_KEY', currentProvider.authToken, shell)));
-          }
-        } else if (authMode === 'adc') {
-          console.log(chalk.gray(formatShellAssignment('AGY_ADC_AUTH', 'true', shell)));
-        }
-        const settingsArg = JSON.stringify({ modelProvider: authMode === 'api_key' ? 'gemini' : '' });
-        const modelFlag = currentProvider.models?.primary ? ` --model ${JSON.stringify(currentProvider.models.primary)}` : '';
-        console.log(chalk.gray(`agy --settings '${settingsArg}'${modelFlag}`));
+        console.log(chalk.gray(formatShellLaunch(
+          'agy', buildAntigravityArgs(currentProvider),
+          buildAntigravityEnvVariables(currentProvider), AUTH_ENV_KEYS, shell
+        )));
         return;
       }
 

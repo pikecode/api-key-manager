@@ -433,7 +433,8 @@ describe('Antigravity (agy) full integration support', () => {
       expect(currentOutput).toContain('Antigravity CLI (agy)');
       expect(currentOutput).toContain("export GEMINI_API_KEY='AIzaSyRealKey12345'");
       expect(currentOutput).toContain("export GOOGLE_GEMINI_BASE_URL='https://gemini-proxy.example.com'");
-      expect(currentOutput).toContain('agy --settings');
+      expect(currentOutput).toContain("'agy' '--settings'");
+      expect(currentOutput).toContain('unset AGY_ADC_AUTH');
 
       logSpy.mockClear();
       const lister = new ProviderLister(manager);

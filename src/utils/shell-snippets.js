@@ -29,4 +29,22 @@ function formatShellAssignment(name, value, shell = resolveShell()) {
   return `export ${name}=${quotePosix(value)}`;
 }
 
-module.exports = { resolveShell, formatShellAssignment };
+function formatShellLaunch(command, args, env, clearKeys, shell = resolveShell()) {
+  const normalizedShell = resolveShell(shell);
+  // CMD 用编码后的 PowerShell 脚本传递参数，避免 JSON 引号及 %、! 被 CMD 展开。
+  if (normalizedShell === 'cmd' || normalizedShell === 'cmd.exe') {
+    const script = formatShellLaunch(command, args, env, clearKeys, 'powershell');
+    return `powershell.exe -NoProfile -EncodedCommand ${Buffer.from(script, 'utf16le').toString('base64')}`;
+  }
+  const powershell = ['powershell', 'pwsh', 'powershell.exe', 'pwsh.exe'].includes(normalizedShell);
+  const quote = powershell ? quotePowerShell : quotePosix;
+  const lines = clearKeys.map(key => powershell
+    ? `Remove-Item Env:${key} -ErrorAction SilentlyContinue` : `unset ${key}`);
+  for (const key of clearKeys) {
+    if (env[key] !== undefined) lines.push(formatShellAssignment(key, env[key], powershell ? 'powershell' : normalizedShell));
+  }
+  lines.push(`${powershell ? '& ' : ''}${[command, ...args].map(quote).join(' ')}`);
+  return lines.join('\n');
+}
+
+module.exports = { resolveShell, formatShellAssignment, formatShellLaunch };

@@ -383,9 +383,10 @@ class ProviderStatusChecker {
       modelsUrl = `${base}/v1beta/models`;
     }
 
+    let timeoutId;
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), this.timeout);
+      timeoutId = setTimeout(() => controller.abort(), this.timeout);
 
       const start = process.hrtime.bigint();
       const response = await fetch(modelsUrl, {
@@ -397,8 +398,6 @@ class ProviderStatusChecker {
         signal: controller.signal
       });
       const latency = Number(process.hrtime.bigint() - start) / 1e6;
-
-      clearTimeout(timeoutId);
 
       if (response.ok) {
         return this._result('online', `可用 ${latency.toFixed(0)}ms`, latency);
@@ -418,6 +417,8 @@ class ProviderStatusChecker {
         return this._result('offline', '请求超时', null);
       }
       return this._result('offline', `检测失败: ${error.message}`, null);
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 }

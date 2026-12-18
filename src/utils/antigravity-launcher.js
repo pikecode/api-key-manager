@@ -5,6 +5,8 @@ const { selectAntigravityHistory, UUID_REGEX } = require('./antigravity-history'
 const { validator } = require('./validator');
 const { trackProcessStart } = require('./process-start');
 
+const AUTH_ENV_KEYS = ['GEMINI_API_KEY', 'GOOGLE_GEMINI_BASE_URL', 'AGY_ADC_AUTH'];
+
 const SUPPORTED_AUTH_MODES = new Set(['api_key', 'google_login', 'adc']);
 
 /**
@@ -15,9 +17,7 @@ const SUPPORTED_AUTH_MODES = new Set(['api_key', 'google_login', 'adc']);
 function buildAntigravityEnvVariables(config) {
   const env = { ...process.env };
 
-  delete env.GEMINI_API_KEY;
-  delete env.GOOGLE_GEMINI_BASE_URL;
-  delete env.AGY_ADC_AUTH;
+  for (const key of AUTH_ENV_KEYS) delete env[key];
 
   try {
     const authMode = config.authMode || 'api_key';
@@ -179,6 +179,7 @@ async function executeAntigravityWithEnv(config, launchArgs = [], launchOptions 
 }
 
 module.exports = {
+  AUTH_ENV_KEYS,
   buildAntigravityEnvVariables,
   buildAntigravityArgs,
   executeAntigravityWithEnv

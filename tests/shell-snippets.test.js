@@ -17,3 +17,18 @@ describe('shell snippets', () => {
     expect(resolveShell('/bin/bash')).toBe('bash');
   });
 });
+
+test('启动片段清理认证并按 shell 保留 JSON 和模型特殊字符', () => {
+  const { formatShellLaunch } = require('../src/utils/shell-snippets');
+  const args = ['--settings', '{"modelProvider":""}', '--model', "a'b$()%!"];
+  const keys = ['GEMINI_API_KEY', 'AGY_ADC_AUTH'];
+  const posix = formatShellLaunch('agy', args, { AGY_ADC_AUTH: 'true' }, keys, 'zsh');
+  expect(posix).toContain('unset GEMINI_API_KEY');
+  expect(posix).toContain('export AGY_ADC_AUTH=\'true\'');
+  expect(posix).toContain('\'{"modelProvider":""}\'');
+  const ps = formatShellLaunch('agy', args, {}, keys, 'powershell');
+  expect(ps).toContain('Remove-Item Env:GEMINI_API_KEY');
+  expect(ps).toContain("'a''b$()%!'");
+  const cmd = formatShellLaunch('agy', args, {}, keys, 'cmd');
+  expect(Buffer.from(cmd.split(' ').pop(), 'base64').toString('utf16le')).toBe(ps);
+});

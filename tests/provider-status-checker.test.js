@@ -146,3 +146,17 @@ describe('ProviderStatusChecker 安全边界', () => {
     }
   });
 });
+
+test.each(['network', 'AbortError'])('Gemini 检测失败清理定时器 %s', async name => {
+  jest.useFakeTimers();
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn().mockRejectedValue(Object.assign(new Error('failure'), { name }));
+  try {
+    const checker = new ProviderStatusChecker();
+    await checker.check({ name: 'gemini', ideName: 'antigravity', authToken: 'test' }, { skipCache: true });
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    global.fetch = originalFetch;
+    jest.useRealTimers();
+  }
+});
